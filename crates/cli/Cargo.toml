@@ -1,0 +1,10 @@
+[package]
+name = "anyfile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyfile-core = { path = "../core" }
+anyhow.workspace = true
+clap.workspace = true
