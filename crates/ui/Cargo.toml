@@ -7,5 +7,9 @@ license.workspace = true
 [dependencies]
 anyfile-core = { path = "../core" }
 anyhow.workspace = true
+clap.workspace = true
+crossbeam-channel.workspace = true
+eframe.workspace = true
+global-hotkey.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
