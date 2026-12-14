@@ -10,6 +10,15 @@ pub enum AnyfileError {
     #[error("IPC serialization error: {0}")]
     Serialization(#[from] postcard::Error),
 
+    #[error("Search index error: {0}")]
+    Index(#[from] tantivy::TantivyError),
+
+    #[error("Directory open error: {0}")]
+    OpenDirectory(#[from] tantivy::directory::error::OpenDirectoryError),
+
+    #[error("Directory walk error: {0}")]
+    Walk(#[from] ignore::Error),
+
     #[error("Invalid query syntax: {0}")]
     InvalidQuery(String),
 

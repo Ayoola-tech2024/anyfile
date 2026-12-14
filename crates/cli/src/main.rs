@@ -1,11 +1,16 @@
-use anyfile_core::AnyfileConfig;
+use anyfile_core::{AnyfileConfig, LexicalIndex};
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
+use std::time::Instant;
 
 #[derive(Debug, Parser)]
 #[command(name = "anyfile", version, about = "Instant local & AI desktop search")]
 struct Cli {
+    /// Override the index storage directory
+    #[arg(long, global = true)]
+    index_dir: Option<PathBuf>,
+
     #[command(subcommand)]
     command: Commands,
 }
@@ -13,31 +18,54 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Commands {
     /// Index a directory path
-    Index { path: PathBuf },
-    /// Search indexed files by name, content, or meaning
-    Search { query: String },
-    /// Show daemon and index status
+    Index {
+        path: PathBuf,
+        #[arg(long, default_value = "local")]
+        volume: String,
+    },
+    /// Search indexed files by name, content, or filters
+    Search {
+        query: String,
+        #[arg(short, long, default_value_t = 20)]
+        limit: usize,
+    },
+    /// Show index status
     Status,
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let cfg = AnyfileConfig::default();
+    let mut cfg = AnyfileConfig::default();
+    if let Some(dir) = cli.index_dir {
+        cfg.index_dir = dir;
+    }
+
+    let index = LexicalIndex::open_or_create(&cfg.index_dir)?;
 
     match cli.command {
-        Commands::Index { path } => {
+        Commands::Index { path, volume } => {
+            let stats = index.index_path(&path, &cfg.ignored_dirs, &volume)?;
             println!(
-                "anyfile index queued for {} (index_dir: {}) [Phase 0 stub]",
+                "Indexed {} files from {} in {} ms",
+                stats.files_indexed,
                 path.display(),
-                cfg.index_dir.display()
+                stats.elapsed_ms
             );
         }
-        Commands::Search { query } => {
-            println!("anyfile search for \"{query}\" [Phase 0 stub]");
+        Commands::Search { query, limit } => {
+            let start = Instant::now();
+            let hits = index.search(&query, limit)?;
+            let elapsed_ms = start.elapsed().as_millis();
+            for hit in &hits {
+                println!("{:>10} B  {}", hit.size_bytes, hit.path.display());
+            }
+            println!("{} result(s) in {} ms", hits.len(), elapsed_ms);
         }
         Commands::Status => {
+            let overview = index.overview()?;
             println!(
-                "anyfile status: index_dir={}, model_evict={}s [Phase 0 stub]",
+                "indexed_files={} index_dir={} model_evict={}s",
+                overview.indexed_files,
                 cfg.index_dir.display(),
                 cfg.model_evict_after_secs
             );
