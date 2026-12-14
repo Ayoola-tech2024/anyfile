@@ -1,7 +1,8 @@
 use anyfile_core::ipc::ListenerExt;
 use anyfile_core::{
-    bind_ipc, read_frame, write_frame, AnyfileConfig, IpcRequest, IpcResponse, LexicalIndex,
-    DEFAULT_IPC_NAME,
+    bind_ipc, chunk_text, extract_text, read_frame, rrf_merge, write_frame, AnyfileConfig,
+    IpcRequest, IpcResponse, LexicalIndex, ModelManager, SearchMode, VectorStore,
+    DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, DEFAULT_IPC_NAME, DEFAULT_RRF_K,
 };
 use anyhow::Result;
 use clap::Parser;
@@ -10,7 +11,7 @@ use notify::{Event, EventKind, RecursiveMode, Watcher};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -38,6 +39,13 @@ enum WatchJob {
     Remove(PathBuf),
 }
 
+struct DaemonState {
+    lexical: LexicalIndex,
+    vectors: VectorStore,
+    models: ModelManager,
+    ignored_dirs: Vec<String>,
+}
+
 fn main() -> Result<()> {
     tracing_subscriber::fmt::init();
     let args = DaemonArgs::parse();
@@ -50,31 +58,51 @@ fn main() -> Result<()> {
         config.content_roots = args.watch_dirs;
     }
 
-    let index = Arc::new(LexicalIndex::open_or_create(&config.index_dir)?);
+    let model_dir = config.index_dir.join("models").join("bge-small-en-v1.5");
+    let state = Arc::new(DaemonState {
+        lexical: LexicalIndex::open_or_create(&config.index_dir)?,
+        vectors: VectorStore::open_or_create(&config.index_dir)?,
+        models: ModelManager::for_model_dir(
+            model_dir,
+            Duration::from_secs(config.model_evict_after_secs),
+        ),
+        ignored_dirs: config.ignored_dirs.clone(),
+    });
+
     let (job_tx, job_rx) = unbounded::<WatchJob>();
 
-    // Worker thread: processes file changes with content extraction without blocking IPC.
-    let worker_index = Arc::clone(&index);
+    // Worker thread: processes file changes with content extraction & AI embeddings.
+    let worker_state = Arc::clone(&state);
     thread::spawn(move || {
         while let Ok(job) = job_rx.recv() {
             match job {
                 WatchJob::Upsert(path) => {
-                    if let Err(err) = worker_index.upsert_file(&path, "local", true) {
-                        tracing::warn!(path = %path.display(), error = %err, "failed to upsert file");
+                    if let Err(err) = index_file_with_ai(&worker_state, &path) {
+                        tracing::warn!(path = %path.display(), error = %err, "failed to index file");
                     }
                 }
                 WatchJob::Remove(path) => {
-                    if let Err(err) = worker_index.remove_file(&path) {
-                        tracing::warn!(path = %path.display(), error = %err, "failed to remove file");
+                    if let Err(err) = worker_state.lexical.remove_file(&path) {
+                        tracing::warn!(path = %path.display(), error = %err, "failed to remove lexical entry");
+                    }
+                    if let Err(err) = worker_state.vectors.remove_document(&path) {
+                        tracing::warn!(path = %path.display(), error = %err, "failed to remove vector entry");
                     }
                 }
             }
         }
     });
 
-    // Keep watcher alive for the lifetime of the daemon.
-    let _watcher = start_watchers(&config.content_roots, &config.ignored_dirs, job_tx)?;
+    // Eviction thread: drops AI weights from RAM after the 60s idle warm window.
+    let evict_state = Arc::clone(&state);
+    thread::spawn(move || loop {
+        thread::sleep(Duration::from_secs(5));
+        if evict_state.models.evict_if_idle() {
+            tracing::info!("evicted AI embedding model from RAM after idle window");
+        }
+    });
 
+    let _watcher = start_watchers(&config.content_roots, &config.ignored_dirs, job_tx)?;
     let listener = bind_ipc(&args.socket)?;
     tracing::info!(
         socket = %args.socket,
@@ -100,12 +128,45 @@ fn main() -> Result<()> {
             }
         };
 
-        let resp = handle_ipc_request(&index, &config.ignored_dirs, req);
+        let resp = handle_ipc_request(&state, req);
         if let Err(err) = write_frame(&mut stream, &resp) {
             tracing::warn!(error = %err, "IPC write error");
         }
     }
 
+    Ok(())
+}
+
+fn index_file_with_ai(state: &DaemonState, path: &Path) -> Result<()> {
+    state.lexical.upsert_file(path, "local", true)?;
+
+    let Some(text) = extract_text(path) else {
+        return Ok(());
+    };
+    let chunks = chunk_text(&text, DEFAULT_CHUNK_SIZE, DEFAULT_CHUNK_OVERLAP);
+    if chunks.is_empty() {
+        return Ok(());
+    }
+    let chunk_refs: Vec<&str> = chunks.iter().map(String::as_str).collect();
+    let Some(vectors) = state.models.embed(&chunk_refs)? else {
+        return Ok(());
+    };
+
+    let filename = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    let meta = std::fs::metadata(path)?;
+    let modified_unix = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+
+    state
+        .vectors
+        .upsert_document(path, filename, meta.len(), modified_unix, vectors)?;
     Ok(())
 }
 
@@ -167,43 +228,80 @@ fn should_skip_path(path: &Path, ignored_dirs: &[String]) -> bool {
     })
 }
 
-fn handle_ipc_request(
-    index: &LexicalIndex,
-    ignored_dirs: &[String],
-    req: IpcRequest,
-) -> IpcResponse {
+fn handle_ipc_request(state: &DaemonState, req: IpcRequest) -> IpcResponse {
     match req {
         IpcRequest::Ping => IpcResponse::Pong,
-        IpcRequest::Status => match index.overview() {
+        IpcRequest::Status => match state.lexical.overview() {
             Ok(overview) => IpcResponse::Status {
                 indexed_files: overview.indexed_files,
-                indexed_chunks: 0,
-                model_loaded: false,
+                indexed_chunks: state.vectors.chunk_count(),
+                model_loaded: state.models.is_loaded(),
             },
             Err(err) => IpcResponse::Error(err.to_string()),
         },
-        IpcRequest::Search { query, limit, .. } => {
+        IpcRequest::Search { query, limit, mode } => {
             let start = Instant::now();
-            match index.search(&query, limit) {
-                Ok(hits) => IpcResponse::SearchResults {
-                    hits,
-                    elapsed_ms: start.elapsed().as_millis() as u64,
-                },
+            let lexical_hits = match state.lexical.search(&query, limit) {
+                Ok(h) => h,
+                Err(err) => return IpcResponse::Error(err.to_string()),
+            };
+
+            let hits = if mode == SearchMode::Hybrid && state.vectors.chunk_count() > 0 {
+                match state.models.embed(&[query.as_str()]) {
+                    Ok(Some(mut qvecs)) if !qvecs.is_empty() => {
+                        let qvec = qvecs.remove(0);
+                        match state.vectors.search(&qvec, limit) {
+                            Ok(semantic_hits) => {
+                                rrf_merge(&lexical_hits, &semantic_hits, DEFAULT_RRF_K, limit)
+                            }
+                            Err(_) => lexical_hits,
+                        }
+                    }
+                    _ => lexical_hits,
+                }
+            } else {
+                lexical_hits
+            };
+
+            IpcResponse::SearchResults {
+                hits,
+                elapsed_ms: start.elapsed().as_millis() as u64,
+            }
+        }
+        IpcRequest::IndexPath { path } => {
+            match state
+                .lexical
+                .index_path(&path, &state.ignored_dirs, "local")
+            {
+                Ok(_) => IpcResponse::Ack,
                 Err(err) => IpcResponse::Error(err.to_string()),
             }
         }
-        IpcRequest::IndexPath { path } => match index.index_path(&path, ignored_dirs, "local") {
-            Ok(_) => IpcResponse::Ack,
-            Err(err) => IpcResponse::Error(err.to_string()),
-        },
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use anyfile_core::SearchMode;
+    use anyfile_core::TextEmbedder;
     use std::fs;
+
+    struct KeywordTestEmbedder;
+    impl TextEmbedder for KeywordTestEmbedder {
+        fn embed(&self, texts: &[&str]) -> anyfile_core::Result<Vec<Vec<f32>>> {
+            Ok(texts
+                .iter()
+                .map(|t| {
+                    let lower = t.to_ascii_lowercase();
+                    if lower.contains("receipt") || lower.contains("invoice") {
+                        vec![1.0, 0.0]
+                    } else {
+                        vec![0.0, 1.0]
+                    }
+                })
+                .collect())
+        }
+    }
 
     #[test]
     fn skips_ignored_directories() {
@@ -217,35 +315,41 @@ mod tests {
     }
 
     #[test]
-    fn handles_ipc_requests_against_lexical_index() {
-        let base = std::env::temp_dir().join(format!("anyfile_daemon_test_{}", std::process::id()));
+    fn handles_hybrid_search_with_vector_store_and_rrf() {
+        let base = std::env::temp_dir().join(format!("anyfile_daemon_ai_{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let docs = base.join("docs");
         fs::create_dir_all(&docs).unwrap();
-        fs::write(docs.join("roadmap.txt"), b"Pure Rust search engine").unwrap();
+        let file_path = docs.join("october_bill.txt");
+        fs::write(&file_path, b"Monthly utility receipt for Lagos office").unwrap();
 
-        let index = LexicalIndex::open_or_create(&base.join("idx")).unwrap();
-        assert_eq!(
-            handle_ipc_request(&index, &[], IpcRequest::Ping),
-            IpcResponse::Pong
-        );
+        let idx_dir = base.join("idx");
+        let state = DaemonState {
+            lexical: LexicalIndex::open_or_create(&idx_dir).unwrap(),
+            vectors: VectorStore::open_or_create(&idx_dir).unwrap(),
+            models: ModelManager::with_loader(
+                Box::new(|| Ok(Some(Arc::new(KeywordTestEmbedder)))),
+                Duration::from_secs(60),
+            ),
+            ignored_dirs: Vec::new(),
+        };
 
-        let ack = handle_ipc_request(&index, &[], IpcRequest::IndexPath { path: docs });
-        assert_eq!(ack, IpcResponse::Ack);
+        index_file_with_ai(&state, &file_path).unwrap();
 
+        // Semantic query ("invoice") doesn't appear literally in "october_bill.txt",
+        // but vector similarity finds it via Hybrid search.
         let resp = handle_ipc_request(
-            &index,
-            &[],
+            &state,
             IpcRequest::Search {
-                query: "roadmap".to_string(),
-                limit: 10,
-                mode: SearchMode::Lexical,
+                query: "invoice".to_string(),
+                limit: 5,
+                mode: SearchMode::Hybrid,
             },
         );
         match resp {
             IpcResponse::SearchResults { hits, .. } => {
                 assert_eq!(hits.len(), 1);
-                assert_eq!(hits[0].filename, "roadmap.txt");
+                assert_eq!(hits[0].filename, "october_bill.txt");
             }
             other => panic!("unexpected response: {other:?}"),
         }

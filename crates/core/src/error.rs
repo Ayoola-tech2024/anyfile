@@ -22,6 +22,12 @@ pub enum AnyfileError {
     #[error("Invalid query syntax: {0}")]
     InvalidQuery(String),
 
+    #[error("Vector store error: {0}")]
+    Vector(String),
+
+    #[error("Embedding error: {0}")]
+    Embed(String),
+
     #[error("Daemon is not running")]
     DaemonUnavailable,
 }
