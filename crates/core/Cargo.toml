@@ -6,7 +6,11 @@ license.workspace = true
 
 [dependencies]
 ignore.workspace = true
+interprocess.workspace = true
+pdf-extract.workspace = true
 postcard.workspace = true
+quick-xml.workspace = true
 serde.workspace = true
 tantivy.workspace = true
 thiserror.workspace = true
+zip.workspace = true
