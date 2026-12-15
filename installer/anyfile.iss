@@ -4,7 +4,7 @@ AppVersion=0.1.0
 AppPublisher=Anyfile
 DefaultDirName={autopf}\Anyfile
 DefaultGroupName=Anyfile
-OutputDir=dist
+OutputDir=..\dist
 OutputBaseFilename=Anyfile-Setup
 Compression=lzma2
 SolidCompression=yes
@@ -13,10 +13,10 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 
 [Files]
-Source: "dist\anyfile.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\anyfile-daemon.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\anyfile-ui.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\anyfile.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\anyfile-daemon.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\anyfile-ui.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Anyfile"; Filename: "{app}\anyfile-ui.exe"
