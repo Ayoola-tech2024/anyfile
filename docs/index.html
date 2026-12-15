@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Anyfile — Instant Local & AI Desktop Search (~20 MB RAM)</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --card: #121620;
+      --border: #232a3b;
+      --text: #e8ecf5;
+      --muted: #93a0b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .container { max-width: 960px; margin: 0 auto; padding: 48px 24px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 64px; }
+    .logo { font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: clamp(2.2rem, 5vw, 3.4rem);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      margin-bottom: 20px;
+    }
+    .lead { font-size: 1.15rem; color: var(--muted); max-width: 660px; margin-bottom: 32px; }
+    .cta-row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 56px; }
+    .btn {
+      display: inline-block;
+      padding: 12px 24px;
+      border-radius: 10px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: transform 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #071019; }
+    .btn-secondary { border: 1px solid var(--border); color: var(--text); background: var(--card); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; margin-bottom: 56px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+    }
+    .card h3 { font-size: 1.05rem; margin-bottom: 8px; }
+    .card p { color: var(--muted); font-size: 0.95rem; }
+    .pricing {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 24px;
+    }
+    .price { font-size: 2.2rem; font-weight: 800; }
+    .price span { font-size: 0.95rem; color: var(--muted); font-weight: 500; }
+    footer { margin-top: 64px; color: var(--muted); font-size: 0.85rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">Anyfile</div>
+      <a class="btn btn-secondary" href="#pricing">Get Lifetime — $19</a>
+    </header>
+
+    <section>
+      <div class="badge">100% Pure Rust • Windows, macOS & Linux</div>
+      <h1>Everything-speed file search, with local AI inside every document.</h1>
+      <p class="lead">
+        Find any file by name, inside PDFs, Office docs, and code, or by meaning—while idling around 15–25 MB of RAM. Zero cloud uploads, zero Electron bloat, zero subscriptions.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#pricing">Buy Pro Lifetime ($19)</a>
+        <a class="btn btn-secondary" href="https://github.com/Ayoola-tech2024/anyfile/releases">Download Free Tier</a>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h3>~20 MB Idle RAM</h3>
+        <p>Disk-backed <code>tantivy</code> &amp; <code>rkyv</code> memory-mapped indexes. The AI model loads on demand and evicts after 60s idle; the UI exits on <code>Esc</code>.</p>
+      </div>
+      <div class="card">
+        <h3>Searches Inside Files</h3>
+        <p>Pure-Rust extractors for PDF, DOCX, XLSX, PPTX, EPUB, Markdown, and source code—plus offline memory for unplugged USB drives.</p>
+      </div>
+      <div class="card">
+        <h3>Power-User Syntax</h3>
+        <p>Filter in milliseconds with <code>ext:pdf</code>, <code>size:&gt;10mb</code>, <code>path:Downloads</code>, and <code>!node_modules</code>, merged with local AI semantic ranking.</p>
+      </div>
+    </section>
+
+    <section id="pricing" class="pricing">
+      <div>
+        <div class="price">$19 <span>one-time lifetime</span></div>
+        <p style="color: var(--muted); margin-top: 6px;">Free for instant filename search. Unlock local AI semantic search forever with an offline Ed25519 key.</p>
+      </div>
+      <a class="btn btn-primary" href="#checkout">Get Anyfile Pro</a>
+    </section>
+
+    <footer>
+      Anyfile — 100% Pure Rust • Offline & Private by Design
+    </footer>
+  </div>
+</body>
+</html>
