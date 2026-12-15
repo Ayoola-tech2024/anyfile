@@ -64,7 +64,7 @@ jobs:
           cp README.md dist/
           if [[ "${{ runner.os }}" == "Windows" ]]; then
             cp target/release/anyfile.exe target/release/anyfile-daemon.exe target/release/anyfile-ui.exe dist/
-            powershell Compress-Archive -Path dist/* -DestinationPath ${{ matrix.asset_name }}
+            powershell Compress-Archive -Path 'dist/*' -DestinationPath ${{ matrix.asset_name }}
             iscc installer/anyfile.iss
             {
               echo "UPLOAD_FILES<<EOF"
