@@ -106,6 +106,34 @@ fn main() -> Result<()> {
         }
     });
 
+    // Initial background crawl of watched folders so existing files are searchable immediately.
+    if !config.content_roots.is_empty() {
+        let init_state = Arc::clone(&state);
+        let init_roots = config.content_roots.clone();
+        thread::spawn(move || {
+            for root in init_roots {
+                if root.exists() {
+                    match init_state
+                        .lexical
+                        .index_path(&root, &init_state.ignored_dirs, "local")
+                    {
+                        Ok(stats) => {
+                            tracing::info!(
+                                root = %root.display(),
+                                files = stats.files_indexed,
+                                elapsed_ms = stats.elapsed_ms,
+                                "initial crawl complete"
+                            );
+                        }
+                        Err(err) => {
+                            tracing::warn!(root = %root.display(), error = %err, "initial crawl failed");
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     let _watcher = start_watchers(&config.content_roots, &config.ignored_dirs, job_tx)?;
     let listener = bind_ipc(&args.socket)?;
     tracing::info!(
