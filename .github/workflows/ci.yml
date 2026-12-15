@@ -58,6 +58,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
+          cp README.md dist/
           if [[ "${{ runner.os }}" == "Windows" ]]; then
             cp target/release/*.exe dist/
             powershell Compress-Archive -Path dist/* -DestinationPath ${{ matrix.asset_name }}

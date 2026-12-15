@@ -1,8 +1,9 @@
 use anyfile_core::ipc::ListenerExt;
 use anyfile_core::{
-    bind_ipc, chunk_text, extract_text, read_frame, rrf_merge, write_frame, AnyfileConfig,
-    IpcRequest, IpcResponse, LexicalIndex, ModelManager, SearchMode, VectorStore,
-    DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, DEFAULT_IPC_NAME, DEFAULT_RRF_K,
+    bind_ipc, chunk_text, extract_text, load_license_tier, read_frame, rrf_merge, write_frame,
+    AnyfileConfig, IpcRequest, IpcResponse, LexicalIndex, LicenseTier, ModelManager, SearchMode,
+    VectorStore, DEFAULT_CHUNK_OVERLAP, DEFAULT_CHUNK_SIZE, DEFAULT_IPC_NAME, DEFAULT_PUBLIC_KEY,
+    DEFAULT_RRF_K,
 };
 use anyhow::Result;
 use clap::Parser;
@@ -44,6 +45,7 @@ struct DaemonState {
     vectors: VectorStore,
     models: ModelManager,
     ignored_dirs: Vec<String>,
+    license_tier: LicenseTier,
 }
 
 fn main() -> Result<()> {
@@ -59,6 +61,7 @@ fn main() -> Result<()> {
     }
 
     let model_dir = config.index_dir.join("models").join("bge-small-en-v1.5");
+    let license_tier = load_license_tier(&config.index_dir, &DEFAULT_PUBLIC_KEY);
     let state = Arc::new(DaemonState {
         lexical: LexicalIndex::open_or_create(&config.index_dir)?,
         vectors: VectorStore::open_or_create(&config.index_dir)?,
@@ -67,6 +70,7 @@ fn main() -> Result<()> {
             Duration::from_secs(config.model_evict_after_secs),
         ),
         ignored_dirs: config.ignored_dirs.clone(),
+        license_tier,
     });
 
     let (job_tx, job_rx) = unbounded::<WatchJob>();
@@ -246,7 +250,10 @@ fn handle_ipc_request(state: &DaemonState, req: IpcRequest) -> IpcResponse {
                 Err(err) => return IpcResponse::Error(err.to_string()),
             };
 
-            let hits = if mode == SearchMode::Hybrid && state.vectors.chunk_count() > 0 {
+            let hits = if mode == SearchMode::Hybrid
+                && state.license_tier == LicenseTier::ProLifetime
+                && state.vectors.chunk_count() > 0
+            {
                 match state.models.embed(&[query.as_str()]) {
                     Ok(Some(mut qvecs)) if !qvecs.is_empty() => {
                         let qvec = qvecs.remove(0);
@@ -332,6 +339,7 @@ mod tests {
                 Duration::from_secs(60),
             ),
             ignored_dirs: Vec::new(),
+            license_tier: LicenseTier::ProLifetime,
         };
 
         index_file_with_ai(&state, &file_path).unwrap();

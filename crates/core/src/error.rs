@@ -28,6 +28,9 @@ pub enum AnyfileError {
     #[error("Embedding error: {0}")]
     Embed(String),
 
+    #[error("Invalid license key: {0}")]
+    InvalidLicense(String),
+
     #[error("Daemon is not running")]
     DaemonUnavailable,
 }

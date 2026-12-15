@@ -1,6 +1,6 @@
 use anyfile_core::{
-    send_ipc, AnyfileConfig, AnyfileError, IpcRequest, IpcResponse, LexicalIndex, SearchMode,
-    DEFAULT_IPC_NAME,
+    activate_license, load_license_tier, send_ipc, AnyfileConfig, AnyfileError, IpcRequest,
+    IpcResponse, LexicalIndex, SearchMode, DEFAULT_IPC_NAME, DEFAULT_PUBLIC_KEY,
 };
 use anyhow::{bail, Result};
 use clap::{Parser, Subcommand};
@@ -42,6 +42,10 @@ enum Commands {
     },
     /// Show daemon and index status
     Status,
+    /// Activate a lifetime Pro license key offline
+    Activate { key: String },
+    /// Show current license tier
+    License,
 }
 
 fn main() -> Result<()> {
@@ -139,6 +143,17 @@ fn main() -> Result<()> {
                 cfg.index_dir.display(),
                 cfg.model_evict_after_secs
             );
+        }
+        Commands::Activate { key } => {
+            let payload = activate_license(&cfg.index_dir, &key, &DEFAULT_PUBLIC_KEY)?;
+            println!(
+                "Activated {:?} license for {}",
+                payload.tier, payload.licensee_id
+            );
+        }
+        Commands::License => {
+            let tier = load_license_tier(&cfg.index_dir, &DEFAULT_PUBLIC_KEY);
+            println!("license_tier={tier:?}");
         }
     }
 

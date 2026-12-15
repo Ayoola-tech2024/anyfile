@@ -5,9 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+base64.workspace = true
 candle-core.workspace = true
 candle-nn.workspace = true
 candle-transformers.workspace = true
+ed25519-dalek.workspace = true
 ignore.workspace = true
 instant-distance.workspace = true
 interprocess.workspace = true
