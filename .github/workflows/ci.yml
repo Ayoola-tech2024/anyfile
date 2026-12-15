@@ -63,10 +63,10 @@ jobs:
           mkdir -p dist
           cp README.md dist/
           if [[ "${{ runner.os }}" == "Windows" ]]; then
-            cp target/release/*.exe dist/
+            cp target/release/anyfile.exe target/release/anyfile-daemon.exe target/release/anyfile-ui.exe dist/
             powershell Compress-Archive -Path dist/* -DestinationPath ${{ matrix.asset_name }}
           else
-            find target/release -maxdepth 1 -type f -executable -exec cp {} dist/ \;
+            cp target/release/anyfile target/release/anyfile-daemon target/release/anyfile-ui dist/
             tar -czvf ${{ matrix.asset_name }} -C dist .
           fi
       - name: Upload to GitHub Release
