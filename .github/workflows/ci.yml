@@ -66,8 +66,12 @@ jobs:
             cp target/release/anyfile.exe target/release/anyfile-daemon.exe target/release/anyfile-ui.exe dist/
             powershell Compress-Archive -Path dist/* -DestinationPath ${{ matrix.asset_name }}
             iscc installer/anyfile.iss
-            echo "UPLOAD_FILES=${{ matrix.asset_name }}
-dist/Anyfile-Setup.exe" >> "$GITHUB_ENV"
+            {
+              echo "UPLOAD_FILES<<EOF"
+              echo "${{ matrix.asset_name }}"
+              echo "dist/Anyfile-Setup.exe"
+              echo "EOF"
+            } >> "$GITHUB_ENV"
           else
             cp target/release/anyfile target/release/anyfile-daemon target/release/anyfile-ui dist/
             tar -czvf ${{ matrix.asset_name }} -C dist .
