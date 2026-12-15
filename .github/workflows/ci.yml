@@ -65,11 +65,15 @@ jobs:
           if [[ "${{ runner.os }}" == "Windows" ]]; then
             cp target/release/anyfile.exe target/release/anyfile-daemon.exe target/release/anyfile-ui.exe dist/
             powershell Compress-Archive -Path dist/* -DestinationPath ${{ matrix.asset_name }}
+            iscc installer/anyfile.iss
+            echo "UPLOAD_FILES=${{ matrix.asset_name }}
+dist/Anyfile-Setup.exe" >> "$GITHUB_ENV"
           else
             cp target/release/anyfile target/release/anyfile-daemon target/release/anyfile-ui dist/
             tar -czvf ${{ matrix.asset_name }} -C dist .
+            echo "UPLOAD_FILES=${{ matrix.asset_name }}" >> "$GITHUB_ENV"
           fi
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.asset_name }}
+          files: ${{ env.UPLOAD_FILES }}
